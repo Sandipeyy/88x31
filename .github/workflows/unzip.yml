@@ -27,14 +27,15 @@ jobs:
             rm -rf /tmp/unzipped && mkdir /tmp/unzipped
             unzip -q "$z" -d /tmp/unzipped
 
-            # If the zip holds a single top-level folder (Nika-main/), use its contents
+            # If the zip holds a single top-level folder, use its contents
             src=/tmp/unzipped
             if [ "$(ls -A /tmp/unzipped | wc -l)" -eq 1 ] && [ -d "/tmp/unzipped/$(ls -A /tmp/unzipped)" ]; then
               src="/tmp/unzipped/$(ls -A /tmp/unzipped)"
             fi
 
-            # Skip secrets and workflow files (GITHUB_TOKEN can't push workflow changes)
-            rsync -a \
+            # Copy files without importing restrictive source permissions.
+            # Skip secrets, Git metadata, workflows, and ZIP archives.
+            rsync -a --no-perms \
               --exclude 'config.json' \
               --exclude '.env' \
               --exclude '.git/' \
@@ -42,6 +43,8 @@ jobs:
               --exclude '*.zip' \
               "$src"/ ./
 
+            # Ensure the checkout root remains writable before removing the ZIP.
+            chmod u+rwx .
             git rm -q --cached "$z" 2>/dev/null || true
             rm -f "$z"
           done
@@ -54,6 +57,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No changes to commit."
           else
-            git commit -m "Unzip uploaded shitss"
+            git commit -m "Unzip uploaded archives"
             git push
           fi
