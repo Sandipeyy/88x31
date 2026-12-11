@@ -1,0 +1,38 @@
+name: Upload ZIP from Google Drive
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download ZIP
+        run: |
+          python -m pip install gdown
+          gdown "https://drive.google.com/file/d/1k7Xsg40KTEt8WxwSk6uy6dkEPivU0aAr/view?usp=drivesdk" -O www.88x31.nl_all_GIFs.zip
+
+          test -s www.88x31.nl_all_GIFs.zip
+
+          SIZE=$(stat -c%s www.88x31.nl_all_GIFs.zip)
+          if [ "$SIZE" -ge 104857600 ]; then
+            echo "File is too large for normal GitHub storage."
+            exit 1
+          fi
+
+          unzip -t www.88x31.nl_all_GIFs.zip
+
+      - name: Commit and push ZIP
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add www.88x31.nl_all_GIFs.zip
+          git commit -m "Add www.88x31.nl_all_GIFs.zip"
+          git push
