@@ -90,5 +90,6 @@ jobs:
             echo "No changes to commit."
           else
             git commit -m "Organize 88x31 image collection"
+            git pull --rebase origin main
             git push
           fi
