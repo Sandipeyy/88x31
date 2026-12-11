@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "*.zip"
+      - ".github/workflows/unzip.yml"
   workflow_dispatch:
 
 permissions:
@@ -20,21 +21,17 @@ jobs:
           shopt -s nullglob
           zips=(*.zip)
           if [ ${#zips[@]} -eq 0 ]; then
-            echo "No zip found, nothing to do."
-            exit 0
+            echo "No zip found, skipping extraction."
           fi
           for z in "${zips[@]}"; do
             rm -rf /tmp/unzipped && mkdir /tmp/unzipped
             unzip -q "$z" -d /tmp/unzipped
 
-            # If the zip holds a single top-level folder, use its contents
             src=/tmp/unzipped
             if [ "$(ls -A /tmp/unzipped | wc -l)" -eq 1 ] && [ -d "/tmp/unzipped/$(ls -A /tmp/unzipped)" ]; then
               src="/tmp/unzipped/$(ls -A /tmp/unzipped)"
             fi
 
-            # Copy files without importing restrictive source permissions.
-            # Skip secrets, Git metadata, workflows, and ZIP archives.
             rsync -a --no-perms \
               --exclude 'config.json' \
               --exclude '.env' \
@@ -43,13 +40,48 @@ jobs:
               --exclude '*.zip' \
               "$src"/ ./
 
-            # Ensure the checkout root remains writable before removing the ZIP.
             chmod u+rwx .
             git rm -q --cached "$z" 2>/dev/null || true
             rm -f "$z"
           done
 
-      - name: Commit extracted files
+      - name: Organize image collection
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+          import shutil
+
+          root = Path(".")
+          image_extensions = {".gif", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".avif"}
+          moved = 0
+
+          for item in list(root.iterdir()):
+              if not item.is_file() or item.suffix.lower() not in image_extensions:
+                  continue
+
+              first = item.name[0].upper()
+              if first.isdigit():
+                  folder = "0-9"
+              elif "A" <= first <= "Z":
+                  folder = first
+              else:
+                  folder = "_other"
+
+              destination_dir = root / folder
+              destination_dir.mkdir(exist_ok=True)
+              destination = destination_dir / item.name
+
+              if destination.exists():
+                  print(f"Skipping existing destination: {destination}")
+                  continue
+
+              shutil.move(str(item), str(destination))
+              moved += 1
+
+          print(f"Organized {moved} image files.")
+          PY
+
+      - name: Commit extracted and organized files
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -57,6 +89,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No changes to commit."
           else
-            git commit -m "Unzip uploaded archives"
+            git commit -m "Organize 88x31 image collection"
             git push
           fi
